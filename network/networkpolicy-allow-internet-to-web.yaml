@@ -1,0 +1,51 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internet-to-web
+  namespace: diegane-seck-dev
+  labels:
+    partie: reseau
+    regle: allow-internet-to-web
+  annotations:
+    description: |
+      RÈGLE : Internet peut accéder à VM2 (Serveur Web) sur les ports 80 et 443.
+      Tout trafic HTTP/HTTPS externe est autorisé vers le serveur web.
+      La VM3 reste totalement inaccessible depuis Internet.
+spec:
+  # S'applique aux pods/VMs labellisés "app: webserver" (VM2)
+  podSelector:
+    matchLabels:
+      app: webserver
+  policyTypes:
+    - Ingress
+  ingress:
+    # Trafic HTTP/HTTPS depuis n'importe quelle source (Internet)
+    - ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-internet-to-db
+  namespace: diegane-seck-dev
+  labels:
+    partie: reseau
+    regle: deny-internet-to-db
+  annotations:
+    description: |
+      RÈGLE : Internet ne peut PAS accéder à VM3 (Base de données).
+      Politique de refus total pour la VM de base de données.
+      Aucun trafic externe autorisé.
+spec:
+  # S'applique aux pods/VMs labellisés "app: database" (VM3)
+  podSelector:
+    matchLabels:
+      app: database
+  policyTypes:
+    - Ingress
+  # Aucune règle ingress = tout trafic bloqué par défaut

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: projet-reseau
+  labels:
+    project: architecture-3tiers
+    environment: production
+    module: virtualisation-cloud
+  annotations:
+    openshift.io/description: "Projet fin de module - Architecture réseau 3-tiers"
+    openshift.io/display-name: "Projet Réseau 3-Tiers"

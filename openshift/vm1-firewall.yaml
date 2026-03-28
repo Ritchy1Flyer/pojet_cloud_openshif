@@ -1,0 +1,92 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: vm1-firewall
+  namespace: diegane-seck-dev
+  labels:
+    app: firewall
+    role: gateway
+    partie: virtualisation
+spec:
+  # CORRECTION: runStrategy: Manual obligatoire sur sandbox (pas Always)
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: vm1-firewall
+        app: firewall
+    spec:
+      domain:
+        cpu:
+          cores: 1
+          sockets: 1
+          threads: 1
+        memory:
+          # CORRECTION: 512Mi au lieu de 1Gi pour respecter les quotas sandbox
+          guest: 512Mi
+        resources:
+          requests:
+            memory: 512Mi
+            cpu: "500m"
+          limits:
+            memory: 512Mi
+            cpu: "1"
+        devices:
+          disks:
+            - name: rootdisk
+              bootOrder: 1
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            # CORRECTION: Une seule interface pod (sandbox interdit Multus/NAD)
+            - name: default
+              masquerade: {}
+              model: virtio
+          networkInterfaceMultiqueue: true
+        machine:
+          type: q35
+      # CORRECTION: Terminationgraceperiod pour eviter extinction brutale
+      terminationGracePeriodSeconds: 30
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/ubuntu:22.04
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              hostname: vm1-firewall
+              user: ubuntu
+              password: ubuntu123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+              packages:
+                - iptables
+                - iptables-persistent
+                - net-tools
+                - curl
+                - wget
+              write_files:
+                - path: /etc/sysctl.d/99-ip-forward.conf
+                  content: |
+                    net.ipv4.ip_forward=1
+                    net.ipv6.conf.all.forwarding=1
+                - path: /etc/netplan/01-netcfg.yaml
+                  content: |
+                    network:
+                      version: 2
+                      ethernets:
+                        enp1s0:
+                          dhcp4: true
+              runcmd:
+                - sysctl -p /etc/sysctl.d/99-ip-forward.conf
+                - netplan apply
+                # CORRECTION: Empecher l'extinction automatique apres cloud-init
+                - systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target

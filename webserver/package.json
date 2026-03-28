@@ -1,0 +1,24 @@
+{
+  "name": "webapp-3tiers",
+  "version": "1.0.0",
+  "description": "Application web Node.js - Architecture 3-tiers sur OpenShift",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon app.js",
+    "test": "echo 'Tests à implémenter' && exit 0"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mysql2": "^3.6.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "keywords": ["nodejs", "express", "mysql", "openshift", "3tiers"],
+  "author": "Projet Fin de Module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

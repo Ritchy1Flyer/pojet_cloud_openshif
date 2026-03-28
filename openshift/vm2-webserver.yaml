@@ -1,0 +1,181 @@
+# =============================================
+# VM2 = Pod Kubernetes (sandbox compatible)
+# =============================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vm2-webserver-app
+  namespace: diegane-seck-dev
+  labels:
+    app: webserver
+    role: web
+    partie: containerisation
+data:
+  app.js: |
+    const http = require('http');
+    const net = require('net');
+    const os = require('os');
+
+    const PORT = 3000;
+    const DB_HOST = process.env.DB_HOST || '192.168.10.10';
+    const DB_PORT = Number(process.env.DB_PORT || '3306');
+
+    function sendJson(res, statusCode, payload) {
+      res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(payload));
+    }
+
+    function testDbTcp(timeoutMs = 2000) {
+      return new Promise((resolve) => {
+        const socket = new net.Socket();
+        let done = false;
+        const finish = (ok, message) => {
+          if (done) return;
+          done = true;
+          socket.destroy();
+          resolve({ ok, message });
+        };
+        socket.setTimeout(timeoutMs);
+        socket.once('connect', () => finish(true, 'Connexion TCP MySQL OK'));
+        socket.once('timeout', () => finish(false, 'Timeout connexion DB'));
+        socket.once('error', (err) => finish(false, err.message));
+        socket.connect(DB_PORT, DB_HOST);
+      });
+    }
+
+    const server = http.createServer(async (req, res) => {
+      if (req.url === '/health') {
+        return sendJson(res, 200, {
+          status: 'OK',
+          uptime: process.uptime(),
+          timestamp: new Date().toISOString()
+        });
+      }
+      if (req.url === '/db-test') {
+        const result = await testDbTcp();
+        return sendJson(res, result.ok ? 200 : 500, {
+          db_host: DB_HOST,
+          db_port: DB_PORT,
+          status: result.ok ? 'Connexion DB joignable' : 'Connexion DB echouee',
+          detail: result.message,
+          timestamp: new Date().toISOString()
+        });
+      }
+      return sendJson(res, 200, {
+        message: 'Serveur Web operationnel — Architecture 3-tiers',
+        node: os.hostname(),
+        mode: 'Pod OpenShift (sandbox compatible)',
+        timestamp: new Date().toISOString()
+      });
+    });
+
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log(`Serveur Node.js demarre sur le port ${PORT}`);
+    });
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vm2-webserver
+  namespace: diegane-seck-dev
+  labels:
+    app: webserver
+    role: web
+    partie: containerisation
+spec:
+  # CORRECTION: restartPolicy Always pour que le pod ne meure pas
+  restartPolicy: Always
+  containers:
+    - name: webserver
+      image: node:18-alpine
+      imagePullPolicy: IfNotPresent
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          cp /config/app.js /app/app.js
+          cd /app
+          node app.js
+      env:
+        - name: DB_HOST
+          value: "192.168.10.10"
+        - name: DB_PORT
+          value: "3306"
+        - name: DB_USER
+          value: "webuser"
+        - name: DB_PASSWORD
+          value: "SecurePass123!"
+        - name: DB_NAME
+          value: "appdb"
+      ports:
+        - name: http
+          containerPort: 3000
+          protocol: TCP
+      resources:
+        requests:
+          cpu: "200m"
+          memory: "256Mi"
+        limits:
+          cpu: "500m"
+          memory: "512Mi"
+      # CORRECTION: Liveness et Readiness probes pour monitorer la sante du pod
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 3000
+        initialDelaySeconds: 15
+        periodSeconds: 20
+        failureThreshold: 3
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 3000
+        initialDelaySeconds: 10
+        periodSeconds: 10
+      volumeMounts:
+        - name: app-config
+          mountPath: /config
+          readOnly: true
+        - name: app-data
+          mountPath: /app
+  volumes:
+    - name: app-config
+      configMap:
+        name: vm2-webserver-app
+    - name: app-data
+      emptyDir: {}
+---
+# CORRECTION: Service pour exposer le Pod web en interne
+apiVersion: v1
+kind: Service
+metadata:
+  name: vm2-webserver-svc
+  namespace: diegane-seck-dev
+  labels:
+    app: webserver
+spec:
+  selector:
+    app: webserver
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
+  type: ClusterIP
+---
+# CORRECTION: Route OpenShift pour acces depuis Internet
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: vm2-webserver-route
+  namespace: diegane-seck-dev
+  labels:
+    app: webserver
+spec:
+  to:
+    kind: Service
+    name: vm2-webserver-svc
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

@@ -1,0 +1,45 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-db-to-web
+  namespace: diegane-seck-dev
+  labels:
+    partie: reseau
+    regle: allow-db-to-web
+  annotations:
+    description: |
+      RÈGLE : VM3 (Base de données) PEUT accéder à VM2 (Serveur Web).
+      Cette politique autorise le trafic entrant vers le serveur web
+      provenant de la base de données.
+spec:
+  # S'applique aux pods/VMs labellisés "app: webserver" (VM2)
+  podSelector:
+    matchLabels:
+      app: webserver
+  policyTypes:
+    - Ingress
+  ingress:
+    # Trafic depuis VM3 (database)
+    - from:
+        - podSelector:
+            matchLabels:
+              app: database
+      ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 3000   # Port Node.js
+    # Trafic depuis VM1 (firewall/admin)
+    - from:
+        - podSelector:
+            matchLabels:
+              app: firewall
+      ports:
+        - protocol: TCP
+          port: 22
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443

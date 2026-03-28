@@ -1,0 +1,35 @@
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: dmz-network
+  namespace: projet-reseau
+  labels:
+    segment: dmz
+    projet: architecture-3tiers
+  annotations:
+    description: "Réseau DMZ - Zone exposée 192.168.100.0/24"
+    k8s.v1.cni.cncf.io/resourceName: bridge.network.kubevirt.io/br-dmz
+spec:
+  config: |
+    {
+      "cniVersion": "0.3.1",
+      "name": "dmz-network",
+      "type": "bridge",
+      "bridge": "br-dmz",
+      "isGateway": false,
+      "isDefaultGateway": false,
+      "forceAddress": false,
+      "ipMasq": false,
+      "hairpinMode": false,
+      "ipam": {
+        "type": "whereabouts",
+        "range": "192.168.100.0/24",
+        "range_start": "192.168.100.2",
+        "range_end": "192.168.100.254",
+        "gateway": "192.168.100.1",
+        "exclude": [
+          "192.168.100.1/32",
+          "192.168.100.10/32"
+        ]
+      }
+    }

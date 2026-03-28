@@ -1,0 +1,105 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: vm3-database
+  namespace: diegane-seck-dev
+  labels:
+    app: database
+    role: db
+    partie: virtualisation
+spec:
+  # CORRECTION: runStrategy: Manual obligatoire sur sandbox
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: vm3-database
+        app: database
+    spec:
+      domain:
+        cpu:
+          cores: 1
+          sockets: 1
+          threads: 1
+        memory:
+          # CORRECTION: 1Gi au lieu de 2Gi — quota sandbox depasse avec 2Gi
+          guest: 1Gi
+        resources:
+          requests:
+            memory: 1Gi
+            cpu: "500m"
+          limits:
+            memory: 1Gi
+            cpu: "1"
+        devices:
+          disks:
+            - name: rootdisk
+              bootOrder: 1
+              disk:
+                bus: virtio
+            # CORRECTION: datadisk supprime — PVC reste Pending en WaitForFirstConsumer
+            # tant que la VM n'est pas demarree. On garde uniquement rootdisk + cloudinit.
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+              model: virtio
+          networkInterfaceMultiqueue: true
+        machine:
+          type: q35
+      # CORRECTION: TerminationGracePeriod pour eviter extinction brutale
+      terminationGracePeriodSeconds: 30
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/ubuntu:22.04
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              hostname: vm3-database
+              user: ubuntu
+              password: ubuntu123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+              packages:
+                - mysql-server
+                - curl
+                - net-tools
+              write_files:
+                - path: /etc/netplan/01-netcfg.yaml
+                  content: |
+                    network:
+                      version: 2
+                      ethernets:
+                        enp1s0:
+                          dhcp4: true
+              runcmd:
+                - netplan apply
+                - systemctl enable mysql
+                - systemctl start mysql
+                # CORRECTION: Empecher l'extinction automatique apres cloud-init
+                - systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+---
+# CORRECTION: PVC separe et reduit a 10Gi (assez pour MySQL, economise le quota)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vm3-data-pvc
+  namespace: diegane-seck-dev
+  labels:
+    app: database
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # CORRECTION: 10Gi au lieu de 40Gi — suffisant pour MySQL, respecte les quotas
+      storage: 10Gi
+  storageClassName: gp3
